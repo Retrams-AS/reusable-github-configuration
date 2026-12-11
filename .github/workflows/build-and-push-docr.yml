@@ -291,7 +291,10 @@ jobs:
           tags: ${{ inputs.image }}:${{ steps.sha.outputs.sha7 }}
           build-args: ${{ inputs.build-args }}
           cache-from: type=gha,scope=${{ steps.sha.outputs.scope }}
-          cache-to: type=gha,mode=max,scope=${{ steps.sha.outputs.scope }}
+          # Pull requests read the cache and write none: GitHub scopes a PR's cache to its
+          # merge ref, so main never reads it, and with mode=max it can evict main's entries
+          # from the repository's 10 GB budget. The export also costs a PR 10-30 s.
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', steps.sha.outputs.scope) || '' }}
           # secret-files, not secrets: a three-line netrc breaks that input's parsing.
           secret-files: ${{ steps.index-token.outputs.netrc-file && format('netrc={0}', steps.index-token.outputs.netrc-file) || '' }}
           ssh: ${{ steps.ssh.outputs.key-file && format('default={0}', steps.ssh.outputs.key-file) || '' }}

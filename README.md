@@ -236,7 +236,8 @@ them per matrix entry:
 
 Build args are readable by anyone who can pull the image, so secrets do not go here — use
 `private-index` or a BuildKit secret. The gha cache is scoped per image basename, so matrix
-entries sharing a Dockerfile do not evict each other. Reference implementation:
+entries sharing a Dockerfile do not evict each other. Pull requests read that cache but
+write none, so only the default branch's builds fill it. Reference implementation:
 `rmrs-compose`, `motion-planning/moveit`, which builds one planner per arm config set.
 
 `image-irrelevant-paths` lets a caller drop its push path filter without paying for
