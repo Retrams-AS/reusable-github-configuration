@@ -10,6 +10,10 @@ name: Publish Python package
 # the upload is skipped as already-present. The reverse order would leave a tag
 # on a version that does not exist and burn a number.
 #
+# A re-run also heals a failure between moving the default branch and tagging:
+# the branch-moved guard recognises this run's own release commit and the
+# commit step only tags it. GitHub calls there retry on 5xx.
+#
 # Self-healing stops at the tag: once v<version> exists, a re-run recomputes the
 # same version and the tag guard refuses it, so a failure in the Release step
 # needs manual recovery (attach the distributions, or delete the tag and re-run).
@@ -135,21 +139,18 @@ jobs:
 
       # Cheap guard: if the branch moved while we were building, abort now --
       # nothing has been published, so there is nothing to reconcile. Publishing
-      # anyway would tag a commit whose code is not what shipped.
+      # anyway would tag a commit whose code is not what shipped. The one move
+      # it accepts is this run's own release commit from an earlier attempt,
+      # and then outputs it as `landed` so the commit step only tags.
       - name: Refuse if the default branch moved
         id: tip
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          tip=$(gh api "repos/${REPO}/git/ref/heads/${DEFAULT_BRANCH}" --jq .object.sha)
-          if [ "$tip" != "$GITHUB_SHA" ]; then
-            echo "::error::${DEFAULT_BRANCH} moved from ${GITHUB_SHA} to ${tip} during the build. Nothing was published; re-run."
-            exit 1
-          fi
-          echo "tip=$tip" >> "$GITHUB_OUTPUT"
+          VERSION: ${{ steps.bump.outputs.version }}
+          BASE: ${{ github.sha }}
+        run: bash ._shared/.github/scripts/publish-python/check-tip.sh
 
       - name: Mint the index token
         id: index-token
@@ -204,43 +205,8 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           VERSION: ${{ steps.bump.outputs.version }}
           BASE: ${{ steps.tip.outputs.tip }}
-        run: |
-          set -euo pipefail
-
-          base_tree=$(gh api "repos/${REPO}/git/commits/${BASE}" --jq .tree.sha)
-
-          mk_blob() {
-            base64 -w0 "$1" \
-              | jq -Rsc '{content: ., encoding: "base64"}' \
-              | gh api --method POST "repos/${REPO}/git/blobs" --input - --jq .sha
-          }
-          pyproject_blob=$(mk_blob pyproject.toml)
-          lock_blob=$(mk_blob uv.lock)
-
-          # gh's -f flag cannot express an array of OBJECTS (tree[][path]=...
-          # silently produces the wrong shape), so build the JSON and pipe it.
-          tree=$(jq -nc \
-                  --arg base "$base_tree" --arg py "$pyproject_blob" --arg lk "$lock_blob" \
-                  '{base_tree:$base, tree:[
-                     {path:"pyproject.toml", mode:"100644", type:"blob", sha:$py},
-                     {path:"uv.lock",        mode:"100644", type:"blob", sha:$lk}]}' \
-                | gh api --method POST "repos/${REPO}/git/trees" --input - --jq .sha)
-
-          # [skip ci]: App-token commits DO trigger workflows, unlike
-          # GITHUB_TOKEN ones, and a version bump has nothing for CI to check.
-          commit=$(gh api --method POST "repos/${REPO}/git/commits" \
-            -f message="release: v${VERSION} [skip ci]" \
-            -f tree="$tree" -f "parents[]=${BASE}" --jq .sha)
-
-          # force=false: if anything landed while we were publishing, this is
-          # refused rather than dropping that commit. The package IS published;
-          # re-running reconciles (the upload is skipped as already-present).
-          gh api --method PATCH "repos/${REPO}/git/refs/heads/${DEFAULT_BRANCH}" \
-            -f sha="$commit" -F force=false
-
-          gh api --method POST "repos/${REPO}/git/refs" \
-            -f ref="refs/tags/v${VERSION}" -f sha="$commit" >/dev/null
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          LANDED: ${{ steps.tip.outputs.landed }}
+        run: bash ._shared/.github/scripts/publish-python/commit-and-tag.sh
 
       - name: Cut the Release with the distributions attached
         env:
