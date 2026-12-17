@@ -53,7 +53,7 @@ while read -r _ sha; do
   subj=$(git log -1 --format=%s "$sha")
   is_pointer "$sha" && continue
   # A -x trailer naming a commit on main also counts (patch differs after a conflict).
-  for src in $(git log -1 --format=%B "$sha" | sed -nE 's/^\(cherry picked from commit ([0-9a-f]{7,40})\)$/\1/p'); do
+  for src in $(git log -1 --format=%B "$sha" | sed -nE 's/^\(cherry picked from commit ([0-9a-f]{7,64})\)$/\1/p'); do
     full=$(git rev-parse -q --verify "${src}^{commit}" 2>/dev/null) || continue
     git merge-base --is-ancestor "$full" "$main" && continue 2
   done
