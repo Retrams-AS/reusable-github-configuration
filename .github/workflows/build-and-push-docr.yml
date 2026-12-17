@@ -211,6 +211,7 @@ jobs:
         uses: ./._shared/.github/actions/docr-login
         with:
           token: ${{ secrets.DO_ACCESS_KEY }}
+          image: ${{ inputs.image }}
 
       # continue-on-error: a parent with no artifact must fall back to a real
       # build rather than break the caller, which is why every step below is

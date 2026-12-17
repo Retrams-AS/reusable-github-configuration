@@ -119,6 +119,7 @@ jobs:
         uses: ./._shared/.github/actions/docr-login
         with:
           token: ${{ secrets.DO_ACCESS_KEY }}
+          image: ${{ inputs.image }}
 
       - name: Promote sha artifact to the hotfix version
         env:

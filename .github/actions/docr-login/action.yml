@@ -12,6 +12,12 @@ inputs:
   expiry-seconds:
     description: Lifetime of the generated registry credentials
     default: "1200"
+  image:
+    description: >-
+      An image ref such as registry.digitalocean.com/<registry>/<repo>. The
+      credentials are for that registry; DOCR issues them per registry. Empty
+      logs in to the account's default registry.
+    default: ""
 
 runs:
   using: "composite"
@@ -25,4 +31,16 @@ runs:
       shell: bash
       env:
         EXPIRY_SECONDS: ${{ inputs.expiry-seconds }}
-      run: doctl registry login --expiry-seconds "$EXPIRY_SECONDS"
+        IMAGE: ${{ inputs.image }}
+      run: |
+        set -euo pipefail
+        if [ -z "$IMAGE" ]; then
+          doctl registry login --expiry-seconds "$EXPIRY_SECONDS"
+          exit 0
+        fi
+        path=${IMAGE#registry.digitalocean.com/}
+        if [ "$path" = "$IMAGE" ] || [ "${path%%/*}" = "$path" ]; then
+          echo "::error::image must be registry.digitalocean.com/<registry>/<repo>, got $IMAGE"
+          exit 1
+        fi
+        doctl registries login "${path%%/*}" --expiry-seconds "$EXPIRY_SECONDS"

@@ -692,7 +692,14 @@ steps:
     with:
       token: ${{ secrets.DO_ACCESS_KEY }}
       expiry-seconds: "1200" # optional, defaults to 1200
+      image: registry.digitalocean.com/dros-containers/my-image # optional
 ```
+
+DOCR issues credentials per registry, and every registry shares the
+`registry.digitalocean.com` entry in the docker config. With `image` set, the
+action runs `doctl registries login <registry>` for that image's registry; without
+it, `doctl registry login` covers the account's default registry only. The
+reusable workflows pass their `image` input through.
 
 ### `setup-uv`
 
