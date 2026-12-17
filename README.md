@@ -700,7 +700,7 @@ Installs uv, sets up Python, and runs `uv sync`.
 
 ```yaml
 steps:
-  - uses: actions/checkout@v6
+  - uses: actions/checkout@v7
   - uses: Retrams-AS/reusable-github-configuration/.github/actions/setup-uv@<commit-sha> # <version>
     with:
       python-version: "3.12" # optional, defaults to "3.10"
@@ -718,7 +718,7 @@ first (this action does not).
 
 ```yaml
 steps:
-  - uses: actions/checkout@v6
+  - uses: actions/checkout@v7
   - uses: Retrams-AS/reusable-github-configuration/.github/actions/setup-node-yarn@<commit-sha> # <version>
     with:
       node-version: "20"      # optional, defaults to "20"
@@ -743,7 +743,7 @@ jobs:
       id-token: write
       contents: read # also required — see the note under the Lint example above
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: Retrams-AS/reusable-github-configuration/.github/actions/openbao-index-token@<commit-sha> # <version>
         with:
           bao-ca: ${{ vars.BAO_SCANNER_CA }}

@@ -143,7 +143,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # depth 2: the retag decision diffs HEAD against its parent.
           fetch-depth: 2
@@ -199,7 +199,7 @@ jobs:
       # this checkout while it runs would fail on a missing ./._shared path.
       - name: Checkout shared actions at the called ref
         if: inputs.push || inputs.registry_login || inputs.private-index
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
