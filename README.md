@@ -428,7 +428,11 @@ minutes. The published version is exposed as the `version` output.
 Publishing happens *before* the repo is written to. A failed publish leaves
 nothing to unwind; a publish that succeeds while a later step fails heals on
 re-run, because the same bump computes the same version and the upload is
-skipped as already-present.
+skipped as already-present. That holds after the default branch has moved to
+the release commit, too: a re-run of the same run recognises its own release
+commit and only tags it. GitHub API calls in the commit-and-tag step retry on
+5xx. Use **Re-run**, not a new dispatch: a new dispatch starts from the release
+commit and bumps again.
 
 **Three things must line up, and all fail closed in ways that read as a
 permissions problem:**

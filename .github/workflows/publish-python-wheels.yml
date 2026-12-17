@@ -9,8 +9,10 @@ name: Publish Python wheels
 # publishing happens BEFORE the repo is touched, so a failed publish leaves
 # nothing to unwind, and a publish that succeeds while a later step fails heals
 # on re-run -- the same bump computes the same version and the upload is skipped
-# as already-present. Self-healing stops at the tag; once v<version> exists a
-# re-run is refused by the tag guard.
+# as already-present. A failure between moving the default branch and tagging
+# heals too: the branch-moved guards recognise this run's own release commit.
+# Self-healing stops at the tag; once v<version> exists a re-run is refused by
+# the tag guard.
 #
 # What the matrix forces that the single-job version does not: the bump has to
 # happen once, before any build, and its result has to reach every build job.
@@ -192,14 +194,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          tip=$(gh api "repos/${REPO}/git/ref/heads/${DEFAULT_BRANCH}" --jq .object.sha)
-          if [ "$tip" != "$GITHUB_SHA" ]; then
-            echo "::error::${DEFAULT_BRANCH} is at ${tip}, not ${GITHUB_SHA}. Release from the branch tip."
-            exit 1
-          fi
-          echo "tip=$tip" >> "$GITHUB_OUTPUT"
+          VERSION: ${{ steps.bump.outputs.version }}
+          BASE: ${{ github.sha }}
+        run: bash ._shared/.github/scripts/publish-python/check-tip.sh
 
       # Every build job starts from a clean checkout at GITHUB_SHA, which still
       # carries the pre-bump version. These two files carry the bump across.
@@ -392,20 +389,18 @@ jobs:
 
       # Cheap guard: if the branch moved while we were building, abort now --
       # nothing has been published, so there is nothing to reconcile. Publishing
-      # anyway would tag a commit whose code is not what shipped.
+      # anyway would tag a commit whose code is not what shipped. The one move
+      # it accepts is this run's own release commit from an earlier attempt,
+      # and then outputs it as `landed` so the commit step only tags.
       - name: Refuse if the default branch moved
+        id: tip
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           BASE: ${{ needs.prepare.outputs.base }}
-        run: |
-          set -euo pipefail
-          tip=$(gh api "repos/${REPO}/git/ref/heads/${DEFAULT_BRANCH}" --jq .object.sha)
-          if [ "$tip" != "$BASE" ]; then
-            echo "::error::${DEFAULT_BRANCH} moved from ${BASE} to ${tip} during the build. Nothing was published; re-run."
-            exit 1
-          fi
+        run: bash ._shared/.github/scripts/publish-python/check-tip.sh
 
       # Every wheel must carry the version prepare computed. A stale artifact,
       # or a build job that missed the manifest download, would otherwise be
@@ -466,44 +461,9 @@ jobs:
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          BASE: ${{ needs.prepare.outputs.base }}
-        run: |
-          set -euo pipefail
-
-          base_tree=$(gh api "repos/${REPO}/git/commits/${BASE}" --jq .tree.sha)
-
-          mk_blob() {
-            base64 -w0 "$1" \
-              | jq -Rsc '{content: ., encoding: "base64"}' \
-              | gh api --method POST "repos/${REPO}/git/blobs" --input - --jq .sha
-          }
-          pyproject_blob=$(mk_blob pyproject.toml)
-          lock_blob=$(mk_blob uv.lock)
-
-          # gh's -f flag cannot express an array of OBJECTS (tree[][path]=...
-          # silently produces the wrong shape), so build the JSON and pipe it.
-          tree=$(jq -nc \
-                  --arg base "$base_tree" --arg py "$pyproject_blob" --arg lk "$lock_blob" \
-                  '{base_tree:$base, tree:[
-                     {path:"pyproject.toml", mode:"100644", type:"blob", sha:$py},
-                     {path:"uv.lock",        mode:"100644", type:"blob", sha:$lk}]}' \
-                | gh api --method POST "repos/${REPO}/git/trees" --input - --jq .sha)
-
-          # [skip ci]: App-token commits DO trigger workflows, unlike
-          # GITHUB_TOKEN ones, and a version bump has nothing for CI to check.
-          commit=$(gh api --method POST "repos/${REPO}/git/commits" \
-            -f message="release: v${VERSION} [skip ci]" \
-            -f tree="$tree" -f "parents[]=${BASE}" --jq .sha)
-
-          # force=false: if anything landed while we were publishing, this is
-          # refused rather than dropping that commit. The package IS published;
-          # re-running reconciles (the upload is skipped as already-present).
-          gh api --method PATCH "repos/${REPO}/git/refs/heads/${DEFAULT_BRANCH}" \
-            -f sha="$commit" -F force=false
-
-          gh api --method POST "repos/${REPO}/git/refs" \
-            -f ref="refs/tags/v${VERSION}" -f sha="$commit" >/dev/null
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          BASE: ${{ steps.tip.outputs.tip }}
+          LANDED: ${{ steps.tip.outputs.landed }}
+        run: bash ._shared/.github/scripts/publish-python/commit-and-tag.sh
 
       - name: Cut the Release with the wheels attached
         env:

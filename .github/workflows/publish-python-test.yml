@@ -1,0 +1,33 @@
+name: Publish-python script tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/publish-python/**"
+      - ".github/scripts/promote/fake_gh.py"
+      - ".github/workflows/publish-python-test.yml"
+      - ".github/workflows/publish-python-package.yml"
+      - ".github/workflows/publish-python-wheels.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/scripts/publish-python/**"
+      - ".github/scripts/promote/fake_gh.py"
+      - ".github/workflows/publish-python-test.yml"
+      - ".github/workflows/publish-python-package.yml"
+      - ".github/workflows/publish-python-wheels.yml"
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run check-tip.sh and commit-and-tag.sh fixtures
+        run: bash .github/scripts/publish-python/test_publish.sh
